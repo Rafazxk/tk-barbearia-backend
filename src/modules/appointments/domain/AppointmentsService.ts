@@ -102,7 +102,6 @@ async getDashboardSummary(barberId: number) {
 }
 
 async list(filters?: IAppointmentsFilters) {
-  // Garante que se houver um filtro de barbeiro, ele seja repassado corretamente
   const base = await this.appointmentsRepository.findAll(filters);
   return this.enrich(base);
 }
