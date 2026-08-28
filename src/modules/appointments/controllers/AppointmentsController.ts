@@ -42,7 +42,7 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
       quantidade: z.coerce.number()
     })
   ).optional().default([]),
-  duracao: z.coerce.number().min(10)
+  duracao: z.coerce.number().min(5)
   });
 
   export class AppointmentController {
