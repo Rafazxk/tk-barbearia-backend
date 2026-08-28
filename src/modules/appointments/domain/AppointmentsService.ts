@@ -365,7 +365,10 @@ async listAvailableSlots(
   let minutosAbertura = abertura.toMinutes();
   let minutosFechamento = fechamento.toMinutes();
 
-  const intervalo = configDia.intervaloMinutos;
+    const menorDuracaoServico =
+  await this.appointmentsRepository.findMinimumServiceDuration();
+
+const intervalo = configDia.intervaloMinutos;
 
   // Caso o expediente atravesse a meia-noite
   if (minutosFechamento < minutosAbertura) {

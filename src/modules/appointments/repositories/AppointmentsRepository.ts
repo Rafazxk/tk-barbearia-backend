@@ -343,8 +343,6 @@ const fimDia = DateTime.fromDateOnly(date)
     conditions.push(eq(appointmentsTable.barbeiroId, barberId));
   }
 
-  // Busca os agendamentos, junta com os serviços e agrupa calculando o valor total de cada atendimento
-  
   const results = await db
     .select({
       id: appointmentsTable.id,
@@ -423,4 +421,14 @@ const fimDia = DateTime.fromDateOnly(date)
 
   return appointment ?? null;
   }
+
+  async findMinimumServiceDuration(): Promise<number> {
+  const [result] = await db
+    .select({
+      minimo: sql<number>`MIN(${servicesTable.duracaoMinutos})`,
+    })
+    .from(servicesTable);
+
+  return Number(result?.minimo ?? 10);
+}
 }

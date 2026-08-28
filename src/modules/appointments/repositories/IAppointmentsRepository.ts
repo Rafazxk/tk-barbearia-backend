@@ -64,4 +64,5 @@ export interface IAppointmentsRepository {
   findAvailableSlots(barberId: number, date: string, duracaoMinutos: number): Promise<string[]>;
   findBookedSlotsByDate(barberId: number, date: string): Promise<IBookedSlot[]>;
   findRecebimentosByPeriod(startDate: string, endDate: string, barberId?: number): Promise<any[]>;
+  findMinimumServiceDuration(): Promise<number>;
 }

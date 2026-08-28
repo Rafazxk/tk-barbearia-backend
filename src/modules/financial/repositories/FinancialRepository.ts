@@ -79,11 +79,17 @@ export async function getFinancialSummary(barberId?: number) {
   const fimHoje = now.endOfDay().toDate();
   const revenueToday = await getRevenueByDateRange(inicioHoje, fimHoje, barberId);
 
-  // Esta Semana (Início na Segunda-feira ou Domingo, ex: pegando últimos 7 dias ou intervalo padrão)
-  const inicioSemana = now.startOfDay();
-  // Exemplo simples: semana atual (ajuste conforme a regra do seu negócio)
+  // Esta Semana (Calculando a partir da segunda-feira da semana atual)
+  const currentDate = now.toDate();
+  const dayOfWeek = currentDate.getDay(); // 0 = Domingo, 1 = Segunda, etc.
+  const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  
+  const inicioSemana = new Date(currentDate);
+  inicioSemana.setDate(currentDate.getDate() + distanceToMonday);
+  inicioSemana.setHours(0, 0, 0, 0);
+
   const revenueWeek = await getRevenueByDateRange(
-    now.startOfDay().toDate(), // Ajuste o range da semana conforme preferir
+    inicioSemana,
     fimHoje,
     barberId
   );
