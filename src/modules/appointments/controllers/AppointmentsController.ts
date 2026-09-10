@@ -1,68 +1,70 @@
 import { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { AppointmentsService } from "../domain/AppointmentsService.js";
-
 import { type IAppointmentsFilters } from "../repositories/IAppointmentsRepository.js";
 
-  const SummaryQueryParams = z.object({
-  barberId: z.coerce.number({ message: "barberId precisa ser um número válido" })
-  });
+const SummaryQueryParams = z.object({
+  barberId: z.coerce.number({ message: "barberId precisa ser um número válido" }),
+});
 
-  const ListAppointmentsQueryParams = z.object({
+const ListAppointmentsQueryParams = z.object({
   date: z.string().optional(),
   barberId: z.coerce.number().optional(),
   order: z.enum(["asc", "desc"]).optional(),
   onlyPending: z.coerce.boolean().optional(),
-  });
+});
 
-  const CreateAppointmentBody = z.object({
+const CreateAppointmentBody = z.object({
   clienteNome: z.string().min(1, "Nome é obrigatório"),
-  clienteTelefone: z.string().min(1, "Telefone é obrigatório"),
+  clienteTelefone: z.string().optional().nullable(),
   dataHora: z.string(),
   barbeiroId: z.number(),
   servicoIds: z.array(z.number()).optional(),
-  duracao: z.coerce.number().min(5)
-  });
+  duracao: z.coerce.number().min(5),
+});
 
-  const CreateClientBookingBody = z.object({
+const CreateClientBookingBody = z.object({
   clienteNome: z.string().min(1, "Nome é obrigatório"),
   clienteTelefone: z.string().min(1, "Telefone é obrigatório"),
   dataHora: z.string().min(1, "Data e hora são obrigatórias"),
-  
-  // 👑 COERCE: Transforma string "1" em número 1 automaticamente se o front vacilar
   barbeiroId: z.coerce.number({ message: "barbeiroId precisa ser um número válido" }),
-  
-  // Tolera receber array de IDs numéricos ou convertidos
   servicoIds: z.array(z.coerce.number()).default([]),
-  
-  // Deixa o objeto de produtos blindado e opcional
-  produtosReservados: z.array(
-    z.object({
-      id: z.coerce.number(),
-      quantidade: z.coerce.number()
-    })
-  ).optional().default([]),
-  duracao: z.coerce.number().min(5)
-  });
+  produtosReservados: z
+    .array(
+      z.object({
+        id: z.coerce.number(),
+        quantidade: z.coerce.number(),
+      })
+    )
+    .optional()
+    .default([]),
+  duracao: z.coerce.number().min(5),
+});
 
-  export class AppointmentController {
+const UpdateAppointmentBody = z.object({
+  clienteNome: z.string().optional(),
+  clienteTelefone: z.string().optional().nullable(),
+  dataHora: z.string().optional(),
+  barbeiroId: z.number().optional(),
+  servicoIds: z.array(z.number()).optional(),
+  duracao: z.coerce.number().min(5).optional(),
+});
+
+export class AppointmentController {
   constructor(private appointmentsService: AppointmentsService) {
     this.listAvailable = this.listAvailable.bind(this);
     this.createClientBooking = this.createClientBooking.bind(this);
-    
-  };
+  }
 
   getClientAppointments = async (req: Request, res: Response): Promise<Response> => {
     try {
       const { phone } = req.params;
-      const { barberId } = req.query;
-      
+
       if (!phone || typeof phone !== "string") {
-      return res.status(400).json({ error: "Telefone inválido ou não informado." });
-    }
+        return res.status(400).json({ error: "Telefone inválido ou não informado." });
+      }
 
       const result = await this.appointmentsService.listByClientPhone(phone);
-      
       return res.json(result);
     } catch (err: any) {
       console.error("❌ ERRO AO BUSCAR AGENDAMENTOS DO CELULAR:", err);
@@ -80,7 +82,7 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
       console.error("Erro ao buscar clientes frequentes:", error);
       next(error);
     }
-  };
+  }
 
   summary = async (req: Request, res: Response): Promise<Response> => {
     const query = SummaryQueryParams.safeParse(req.query);
@@ -102,39 +104,30 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
   };
 
   list = async (req: Request, res: Response): Promise<Response> => {
-  const query = ListAppointmentsQueryParams.safeParse(req.query);
+    const query = ListAppointmentsQueryParams.safeParse(req.query);
 
-  if (!query.success) {
-    return res.status(400).json({ error: query.error.message });
-  }
-
-  try {
-    const filters: IAppointmentsFilters = {};
-
-    if (query.data.date) {
-      filters.date = query.data.date;
+    if (!query.success) {
+      return res.status(400).json({ error: query.error.message });
     }
 
-    if (query.data.order) {
-      filters.order = query.data.order;
+    try {
+      const filters: IAppointmentsFilters = {};
+
+      if (query.data.date) filters.date = query.data.date;
+      if (query.data.order) filters.order = query.data.order;
+      if (query.data.onlyPending !== undefined) filters.onlyPending = query.data.onlyPending;
+
+      if (req.user?.role !== "admin") {
+        filters.barberId = req.user?.id;
+      } else if (query.data.barberId) {
+        filters.barberId = query.data.barberId;
+      }
+
+      const result = await this.appointmentsService.list(filters);
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: "Internal server error" });
     }
-
-    if (query.data.onlyPending !== undefined) {
-      filters.onlyPending = query.data.onlyPending;
-    }
-
-    if (req.user?.role !== "admin") {
-      filters.barberId = req.user?.id;
-    } else if (query.data.barberId) {
-      filters.barberId = query.data.barberId;
-    }
-
-    const result = await this.appointmentsService.list(filters);
-
-    return res.json(result);
-  } catch (err) {
-    return res.status(500).json({ error: "Internal server error" });
-  }
   };
 
   getById = async (req: Request, res: Response): Promise<Response> => {
@@ -174,24 +167,22 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
   };
 
   update = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const id = Number(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+    try {
+      const id = Number(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
-    if (!req.body || Object.keys(req.body).length === 0) {
-      return res.status(400).json({ error: "Nenhum dado enviado para atualização." });
+      const parsed = UpdateAppointmentBody.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+
+      const appointment = await this.appointmentsService.getById(id);
+      if (!appointment) return res.status(404).json({ error: "Appointment not found" });
+
+      const result = await this.appointmentsService.updateAppointment(id, parsed.data);
+      return res.json(result);
+    } catch (err) {
+      console.error("ERRO DETALHADO NO BACKEND:", { error: err });
+      return res.status(500).json({ error: "Internal server error" });
     }
-    // --------------------------------
-
-    const appointment = await this.appointmentsService.getById(id);
-    if (!appointment) return res.status(404).json({ error: "Appointment not found" });
-
-    const result = await this.appointmentsService.updateAppointment(id, req.body);
-    return res.json(result);
-  } catch (err) {
-    console.error("ERRO DETALHADO NO BACKEND:", { error: err });
-    return res.status(500).json({ error: "Internal server error" });
-  }
   };
 
   delete = async (req: Request, res: Response): Promise<Response> => {
@@ -220,7 +211,6 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
     }
 
     try {
-      // Repassa direto para o service processar o agendamento + reserva de produtos
       const result = await this.appointmentsService.createAppointment(parsed.data);
       return res.status(201).json(result);
     } catch (err: any) {
@@ -228,16 +218,19 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
       return res.status(500).json({ error: "Erro interno ao processar agendamento.", details: err.message });
     }
   };
-  
+
   updateClientBooking = async (req: Request, res: Response): Promise<Response> => {
     try {
       const id = Number(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
+      const parsed = UpdateAppointmentBody.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+
       const appointment = await this.appointmentsService.getById(id);
       if (!appointment) return res.status(404).json({ error: "Appointment not found" });
 
-      const result = await this.appointmentsService.updateAppointment(id, req.body);
+      const result = await this.appointmentsService.updateAppointment(id, parsed.data);
       return res.json({ message: "Agendamento atualizado com sucesso!", result });
     } catch (err) {
       return res.status(500).json({ error: "Internal server error" });
@@ -257,66 +250,35 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
     }
   };
 
-  async listAvailable(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<Response> {
-  try {
-    const { date, barberId, duracaoMinutos, tipo } = req.query;
+  async listAvailable(req: Request, res: Response, next: NextFunction): Promise<Response> {
+    try {
+      const { date, barberId, duracaoMinutos, tipo } = req.query;
 
-    if (!date || typeof date !== "string") {
-      return res.status(400).json({
-        error: "Data inválida ou não informada."
-      });
-    }
+      if (!date || typeof date !== "string") {
+        return res.status(400).json({ error: "Data inválida ou não informada." });
+      }
 
-    const parsedBarberId = barberId
-      ? Number(barberId)
-      : undefined;
+      const parsedBarberId = barberId ? Number(barberId) : undefined;
+      if (parsedBarberId === undefined || isNaN(parsedBarberId)) {
+        return res.status(400).json({ error: "barberId inválido ou não informado." });
+      }
 
-    if (
-      parsedBarberId === undefined ||
-      isNaN(parsedBarberId)
-    ) {
-      return res.status(400).json({
-        error: "barberId inválido ou não informado."
-      });
-    }
+      const parsedDuracaoMinutos = duracaoMinutos ? Number(duracaoMinutos) : undefined;
+      if (parsedDuracaoMinutos === undefined || isNaN(parsedDuracaoMinutos) || parsedDuracaoMinutos <= 0) {
+        return res.status(400).json({ error: "duracaoMinutos inválida ou não informada." });
+      }
 
-    const parsedDuracaoMinutos = duracaoMinutos
-      ? Number(duracaoMinutos)
-      : undefined;
-
-    if (
-      parsedDuracaoMinutos === undefined ||
-      isNaN(parsedDuracaoMinutos) ||
-      parsedDuracaoMinutos <= 0
-    ) {
-      return res.status(400).json({
-        error: "duracaoMinutos inválida ou não informada."
-      });
-    }
-
-    const availableSlots =
-      await this.appointmentsService.listAvailableSlots(
+      const availableSlots = await this.appointmentsService.listAvailableSlots(
         parsedBarberId,
         date,
         parsedDuracaoMinutos,
         tipo === "cliente" ? "cliente" : "barbeiro"
       );
 
-    return res.json(availableSlots);
-  } catch (err) {
-    console.error(
-      "❌ ERRO AO LISTAR HORÁRIOS DISPONÍVEIS:",
-      err
-    );
-
-    return res.status(500).json({
-      error: "Erro interno ao listar horários disponíveis."
-    });
+      return res.json(availableSlots);
+    } catch (err) {
+      console.error("❌ ERRO AO LISTAR HORÁRIOS DISPONÍVEIS:", err);
+      return res.status(500).json({ error: "Erro interno ao listar horários disponíveis." });
+    }
   }
-}
-
 }

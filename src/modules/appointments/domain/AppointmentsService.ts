@@ -11,7 +11,7 @@ import { DateTime } from "../../../shared/time/DateTime.js";
 interface AppointmentBase {
   id: number;
   clienteNome: string;
-  clienteTelefone: string;
+  clienteTelefone?: string | null;
   dataHora: Date;
   barbeiroId: number;
   duracaoMinutos: number;
@@ -19,12 +19,12 @@ interface AppointmentBase {
 }
 
 export interface UpdateAppointmentDTO {
-  clienteNome?: string;
-  clienteTelefone?: string;
-  dataHora?: string;
-  barbeiroId?: number;
-  duracao?: number;
-  servicoIds?: number[];
+  clienteNome?: string | undefined;
+  clienteTelefone?: string | null | undefined;
+  dataHora?: string | undefined;
+  barbeiroId?: number | undefined;
+  duracao?: number | undefined;
+  servicoIds?: number[] | undefined;
 }
 
 export class AppointmentsService {
@@ -119,7 +119,7 @@ async listByClientPhone(phone: string) {
 
 async createAppointment(data: {
   clienteNome: string;
-  clienteTelefone: string;
+  clienteTelefone?: string | null | undefined;
   dataHora: string;
   barbeiroId: number;
   duracao: number;
@@ -161,7 +161,7 @@ if (existente) {
 
   const appointment = await this.appointmentsRepository.create({
     clienteNome: data.clienteNome,
-    clienteTelefone: data.clienteTelefone,
+    clienteTelefone: data.clienteTelefone ?? "",
     dataHora: dataAgendamento.toDate(),
     barbeiroId: data.barbeiroId,
     duracaoMinutos: data.duracao,
@@ -185,7 +185,7 @@ if (existente) {
     totalDuracao: result.totalDuracao,
     servicos: result.servicos.map((s: any) => s.nome)
   });
-
+  if (result.clienteTelefone) {
   try {
     await this.whatsappService.notifyClientAppointmentCreated({
       clienteNome: result.clienteNome,
@@ -198,6 +198,7 @@ if (existente) {
   } catch (error) {
     console.error("Erro ao enviar WhatsApp para o cliente:", error);
   }
+}
 
   const dataFormatada = DateTime.fromDate(appointment.dataHora).formatTime();
 
