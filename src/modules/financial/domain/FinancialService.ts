@@ -23,26 +23,36 @@ export class FinancialService {
 
     let totalPeriodo = 0;
 
-    const items = rawRecebimentos.map((item: any) => {
-      const valor = Number(item.valorTotal || 0);
-      totalPeriodo += valor;
+    const items = await Promise.all(
+      rawRecebimentos.map(async (item: any) => {
+        const valor = Number(item.valorTotal || 0);
+        totalPeriodo += valor;
 
-      const dt = DateTime.fromDate(item.dataHora);
-      const dataFormatada = dt.toDate().toLocaleDateString("pt-BR", {
-        day: "2-digit",
-        month: "2-digit",
-        timeZone: "America/Recife",
-      });
+        // Busca os nomes dos serviços do agendamento
+        const services = await financialRepository.findServicesByAppointmentId(item.id);
+        const servicoNome = services.length > 0
+          ? services.map((s: any) => s.nome).join(" + ")
+          : "Serviço Realizado";
 
-      return {
-        id: item.id,
-        dataHoraOriginal: item.dataHora,
-        data: dataFormatada,
-        cliente: item.cliente,
-        servico: "Serviço Realizado",
-        valor: valor,
-      };
-    });
+        // Formata data com o ano (DD/MM/YYYY)
+        const dt = DateTime.fromDate(item.dataHora);
+        const dataFormatada = dt.toDate().toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          timeZone: "America/Recife",
+        });
+
+        return {
+          id: item.id,
+          dataHoraOriginal: item.dataHora,
+          data: dataFormatada,
+          cliente: item.cliente,
+          servico: servicoNome,
+          valor: valor,
+        };
+      })
+    );
 
     return {
       items,
@@ -54,7 +64,6 @@ export class FinancialService {
     const resultado = await this.getRecebimentos({ startDate, endDate, barberId });
     let dados = resultado.items;
 
-    // Filtra por valor mínimo caso tenha sido informado no modal
     if (minValor !== undefined && !isNaN(minValor)) {
       dados = dados.filter((item: any) => item.valor >= minValor);
     }
@@ -66,6 +75,7 @@ export class FinancialService {
       { header: 'ID Agendamento', key: 'id', width: 15 },
       { header: 'Data/Hora', key: 'dataHora', width: 22 },
       { header: 'Cliente', key: 'cliente', width: 30 },
+      { header: 'Serviço', key: 'servico', width: 30 },
       { header: 'Valor Total (R$)', key: 'valorTotal', width: 18 },
     ];
 
@@ -79,22 +89,21 @@ export class FinancialService {
           timeZone: "America/Recife",
         }),
         cliente: item.cliente,
+        servico: item.servico,
         valorTotal: item.valor,
       });
     });
 
-    // Adiciona uma linha em branco para espaçamento (opcional)
     worksheet.addRow({});
 
-    // Adiciona a linha de somatório
     const totalRow = worksheet.addRow({
       id: 'TOTAL',
       dataHora: '',
       cliente: '',
+      servico: '',
       valorTotal: somaTotal,
     });
 
-    // Deixa o cabeçalho e a linha de total em negrito
     worksheet.getRow(1).font = { bold: true };
     totalRow.font = { bold: true };
 

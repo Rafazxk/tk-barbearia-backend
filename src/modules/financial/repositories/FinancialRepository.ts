@@ -1,6 +1,6 @@
 // backend/src/repositories/financial.repository.ts
 import { db, appointmentsTable, appointmentServicesTable, servicesTable } from "../../../database/index.js";
-import { eq, and, gte, lte, desc, sum } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
 import { DateTime } from "../../../shared/time/DateTime.js";
 
 export async function findRecebimentosByPeriod(startDate: string, endDate: string, barberId?: number) {
@@ -16,12 +16,19 @@ export async function findRecebimentosByPeriod(startDate: string, endDate: strin
     conditions.push(eq(appointmentsTable.barbeiroId, barberId));
   }
 
+  // Verifica se há preço no agendamento; se nulo, calcula pela soma da tabela de serviços
   const results = await db
     .select({
       id: appointmentsTable.id,
       dataHora: appointmentsTable.dataHora,
       cliente: appointmentsTable.clienteNome,
-      valorTotal: sum(servicesTable.preco).as("valorTotal"),
+      valorTotal: sql<number>`
+        COALESCE(
+          ${appointmentsTable.precoTotal},
+          SUM(${servicesTable.preco}),
+          0
+        )
+      `.as("valorTotal"),
     })
     .from(appointmentsTable)
     .leftJoin(
@@ -33,7 +40,7 @@ export async function findRecebimentosByPeriod(startDate: string, endDate: strin
       eq(servicesTable.id, appointmentServicesTable.serviceId)
     )
     .where(and(...conditions))
-    .groupBy(appointmentsTable.id, appointmentsTable.clienteNome, appointmentsTable.dataHora)
+    .groupBy(appointmentsTable.id, appointmentsTable.clienteNome, appointmentsTable.dataHora, appointmentsTable.precoTotal)
     .orderBy(desc(appointmentsTable.dataHora));
 
   return results.map(item => ({
@@ -55,7 +62,14 @@ async function getRevenueByDateRange(inicio: Date, fim: Date, barberId?: number)
 
   const [result] = await db
     .select({
-      total: sum(servicesTable.preco).as("total")
+      total: sql<number>`
+        COALESCE(
+          SUM(
+            COALESCE(${appointmentsTable.precoTotal}, ${servicesTable.preco})
+          ),
+          0
+        )
+      `.as("total")
     })
     .from(appointmentsTable)
     .leftJoin(
@@ -79,9 +93,9 @@ export async function getFinancialSummary(barberId?: number) {
   const fimHoje = now.endOfDay().toDate();
   const revenueToday = await getRevenueByDateRange(inicioHoje, fimHoje, barberId);
 
-  // Esta Semana (Calculando a partir da segunda-feira da semana atual)
+  // Esta Semana (Segunda-feira até hoje)
   const currentDate = now.toDate();
-  const dayOfWeek = currentDate.getDay(); // 0 = Domingo, 1 = Segunda, etc.
+  const dayOfWeek = currentDate.getDay();
   const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   
   const inicioSemana = new Date(currentDate);
@@ -110,4 +124,19 @@ export async function getFinancialSummary(barberId?: number) {
     faturamentoMes,
     faturamentoAno,
   };
+}
+
+export async function findServicesByAppointmentId(appointmentId: number) {
+  const results = await db
+    .select({
+      nome: servicesTable.nome,
+    })
+    .from(appointmentServicesTable)
+    .innerJoin(
+      servicesTable,
+      eq(servicesTable.id, appointmentServicesTable.serviceId)
+    )
+    .where(eq(appointmentServicesTable.appointmentId, appointmentId));
+
+  return results;
 }

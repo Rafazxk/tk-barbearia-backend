@@ -14,6 +14,7 @@ const ListAppointmentsQueryParams = z.object({
   onlyPending: z.coerce.boolean().optional(),
 });
 
+// 1. ATUALIZADO: aceita 'preco'
 const CreateAppointmentBody = z.object({
   clienteNome: z.string().min(1, "Nome é obrigatório"),
   clienteTelefone: z.string().optional().nullable(),
@@ -21,13 +22,14 @@ const CreateAppointmentBody = z.object({
   barbeiroId: z.number(),
   servicoIds: z.array(z.number()).optional(),
   duracao: z.coerce.number().min(5),
+  preco: z.coerce.number().optional(), // 👈 ADICIONADO AQUI
 });
 
 const CreateClientBookingBody = z.object({
   clienteNome: z.string().min(1, "Nome é obrigatório"),
   clienteTelefone: z.string().min(1, "Telefone é obrigatório"),
   dataHora: z.string().min(1, "Data e hora são obrigatórias"),
-  barbeiroId: z.coerce.number({ message: "barbeiroId precisa ser um número válido" }),
+  barbeiroId: z.coerce.number({ message: "barberId precisa ser um número válido" }),
   servicoIds: z.array(z.coerce.number()).default([]),
   produtosReservados: z
     .array(
@@ -41,6 +43,7 @@ const CreateClientBookingBody = z.object({
   duracao: z.coerce.number().min(5),
 });
 
+// 2. ATUALIZADO: aceita 'preco'
 const UpdateAppointmentBody = z.object({
   clienteNome: z.string().optional(),
   clienteTelefone: z.string().optional().nullable(),
@@ -48,6 +51,7 @@ const UpdateAppointmentBody = z.object({
   barbeiroId: z.number().optional(),
   servicoIds: z.array(z.number()).optional(),
   duracao: z.coerce.number().min(5).optional(),
+  preco: z.coerce.number().optional(), // 👈 ADICIONADO AQUI
 });
 
 export class AppointmentController {

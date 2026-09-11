@@ -11,6 +11,7 @@ export interface IAppointmentInput {
   dataHora: string;
   barbeiroId: number;
   duracaoMinutos: number;
+  precoTotal: number | string | null;
 }
 
 export interface IAppointmentsFilters {
@@ -34,6 +35,7 @@ export interface IAppointmentEnriched {
     nome: string;
     preco: string | number;
     duracaoMinutos: number;
+    precoTotal?: string | number;
   }[];
   totalPreco: number;
   totalDuracao: number;
@@ -53,7 +55,7 @@ export interface IAppointmentsRepository {
   dateTime: Date
 ): Promise<any | null>;
   findServicesByAppointmentId(appointmentId: number): Promise<any[]>;
-  create(data: { clienteNome: string; clienteTelefone: string; dataHora: Date; barbeiroId: number, duracaoMinutos: number }): Promise<any>;
+  create(data: { clienteNome: string; clienteTelefone: string; dataHora: Date; barbeiroId: number, duracaoMinutos: number, precoTotal: number | string | undefined }): Promise<any>;
   update(id: number, data: any): Promise<any | null>;
   delete(id: number): Promise<boolean>;
   linkServices(appointmentId: number, serviceIds: number[]): Promise<void>;
