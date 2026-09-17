@@ -59,8 +59,13 @@ export async function exportExcelHandler(req: Request, res: Response) {
 
 export async function getSummaryHandler(req: Request, res: Response) {
   try {
-    const { barberId } = req.query;
-    const summary = await financialService.getSummary(barberId ? Number(barberId) : undefined);
+    const { barberId, date } = req.query;
+
+    const summary = await financialService.getSummary(
+      barberId ? Number(barberId) : undefined,
+      date ? String(date) : undefined 
+    );
+
     return res.status(200).json(summary);
   } catch (error: any) {
     return res.status(400).json({ message: error.message || "Erro ao buscar resumo." });

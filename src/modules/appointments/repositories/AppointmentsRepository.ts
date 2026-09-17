@@ -235,12 +235,24 @@ export class AppointmentsRepository implements IAppointmentsRepository {
     await db.delete(appointmentServicesTable).where(eq(appointmentServicesTable.appointmentId, appointmentId));
   }
 
-  async getStatsToday(barberId: number) {
-    const now = DateTime.now();
+  async getStatsToday(barberId: number, dateStr?: string) {
+    // 1. Define a data base: se vier 'dateStr', usa ela; caso contrário, pega a data atual
+    const now = dateStr ? DateTime.fromDateOnly(dateStr) : DateTime.now();
 
+    // Início e fim do dia selecionado
     const startToday = now.startOfDay().toDate();
     const endToday = now.endOfDay().toDate();
 
+    // 2. Calcula a Segunda-feira da semana referente à data selecionada
+    const currentDate = now.toDate();
+    const dayOfWeek = currentDate.getDay(); // 0 = Domingo, 1 = Segunda...
+    const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
+    const startOfWeek = new Date(currentDate);
+    startOfWeek.setDate(currentDate.getDate() + distanceToMonday);
+    startOfWeek.setHours(0, 0, 0, 0);
+
+    // 3. Contagem de Agendamentos no Dia
     const [todayCount] = await db
       .select({ count: sql<number>`count(*)` })
       .from(appointmentsTable)
@@ -250,7 +262,7 @@ export class AppointmentsRepository implements IAppointmentsRepository {
         lt(appointmentsTable.dataHora, endToday)
       ));
 
-    // 👈 4. SOMA O PREÇO DIRETO DO AGENDAMENTO PARA O FATURAMENTO DO DIA
+    // 4. Faturamento do Dia
     const [revenue] = await db
       .select({ total: sql<string>`sum(${appointmentsTable.precoTotal})` })
       .from(appointmentsTable)
@@ -260,10 +272,20 @@ export class AppointmentsRepository implements IAppointmentsRepository {
         lt(appointmentsTable.dataHora, endToday)
       ));
 
+    // 5. Contagem de Agendamentos na Semana (da Segunda até o fim do dia selecionado)
+    const [weekCount] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(appointmentsTable)
+      .where(and(
+        eq(appointmentsTable.barbeiroId, barberId),
+        gte(appointmentsTable.dataHora, startOfWeek),
+        lt(appointmentsTable.dataHora, endToday)
+      ));
+
     return {
       appointmentsToday: Number(todayCount?.count || 0),
       revenueToday: revenue?.total || "0.00",
-      appointmentsThisWeek: Number(todayCount?.count || 0)
+      appointmentsThisWeek: Number(weekCount?.count || 0)
     };
   }
 
@@ -342,7 +364,6 @@ export class AppointmentsRepository implements IAppointmentsRepository {
     }));
   } 
 
-  // 👈 5. BUSCA OS RECEBIMENTOS COM BASE NO PREÇO GRAVADO NO AGENDAMENTO
  async findRecebimentosByPeriod(startDate: string, endDate: string, barberId?: number) {
   const inicio = DateTime.fromDateOnly(startDate).startOfDay().toDate();
   const fim = DateTime.fromDateOnly(endDate).endOfDay().toDate();

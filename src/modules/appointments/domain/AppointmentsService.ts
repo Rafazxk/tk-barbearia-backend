@@ -93,17 +93,17 @@ export class AppointmentsService {
     );
   }
 
-  async getDashboardSummary(barberId: number) {
-    const stats = await this.appointmentsRepository.getStatsToday(barberId);
+  async getDashboardSummary(barberId: number, date?: string) {
+  const stats = await this.appointmentsRepository.getStatsToday(barberId, date);
 
-    return {
-      appointmentsToday: stats.appointmentsToday,
-      pendingCount: 0,
-      revenueToday: stats.revenueToday,
-      appointmentsThisWeek: stats.appointmentsThisWeek,
-      topService: "Corte degradê"
-    };
-  }
+  return {
+    appointmentsToday: stats.appointmentsToday,
+    pendingCount: 0,
+    revenueToday: stats.revenueToday,
+    appointmentsThisWeek: stats.appointmentsThisWeek,
+    topService: "Corte degradê"
+  };
+}
 
   async list(filters?: IAppointmentsFilters) {
     const base = await this.appointmentsRepository.findAll(filters);
@@ -127,7 +127,7 @@ export class AppointmentsService {
     dataHora: string;
     barbeiroId: number;
     duracao: number;
-    preco?: number | undefined; // 👈 4. RECEBE O PREÇO NO PARÂMETRO
+    preco?: number | undefined; 
     servicoIds?: number[] | undefined;
   }) {
 

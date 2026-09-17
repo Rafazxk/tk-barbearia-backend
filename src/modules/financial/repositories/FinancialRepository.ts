@@ -85,15 +85,16 @@ async function getRevenueByDateRange(inicio: Date, fim: Date, barberId?: number)
   return Number(result?.total || 0);
 }
 
-export async function getFinancialSummary(barberId?: number) {
-  const now = DateTime.now();
+export async function getFinancialSummary(barberId?: number, dateStr?: string) {
+  // Cria o objeto DateTime com base na data recebida ou na data atual
+  const now = dateStr 
+    ? DateTime.fromISO(dateStr) 
+    : DateTime.now();
 
-  // Hoje
   const inicioHoje = now.startOfDay().toDate();
   const fimHoje = now.endOfDay().toDate();
   const revenueToday = await getRevenueByDateRange(inicioHoje, fimHoje, barberId);
 
-  // Esta Semana (Segunda-feira até hoje)
   const currentDate = now.toDate();
   const dayOfWeek = currentDate.getDay();
   const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
@@ -109,13 +110,13 @@ export async function getFinancialSummary(barberId?: number) {
   );
 
   // Este Mês
-  const inicioMes = new Date(now.toDate().getFullYear(), now.toDate().getMonth(), 1);
-  const fimMes = new Date(now.toDate().getFullYear(), now.toDate().getMonth() + 1, 0, 23, 59, 59);
+  const inicioMes = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+  const fimMes = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59);
   const faturamentoMes = await getRevenueByDateRange(inicioMes, fimMes, barberId);
 
   // Este Ano
-  const inicioAno = new Date(now.toDate().getFullYear(), 0, 1);
-  const fimAno = new Date(now.toDate().getFullYear(), 11, 31, 23, 59, 59);
+  const inicioAno = new Date(currentDate.getFullYear(), 0, 1);
+  const fimAno = new Date(currentDate.getFullYear(), 11, 31, 23, 59, 59);
   const faturamentoAno = await getRevenueByDateRange(inicioAno, fimAno, barberId);
 
   return {

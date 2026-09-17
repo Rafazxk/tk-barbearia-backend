@@ -10,9 +10,9 @@ interface IGetRecebimentosDTO {
 }
 
 export class FinancialService {
-  async getSummary(barberId?: number) {
-    return await financialRepository.getFinancialSummary(barberId);
-  }
+  async getSummary(barberId?: number, date?: string) {
+    return await financialRepository.getFinancialSummary(barberId, date);
+}
 
   async getRecebimentos({ startDate, endDate, barberId }: IGetRecebimentosDTO) {
     const rawRecebimentos = await financialRepository.findRecebimentosByPeriod(

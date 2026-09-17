@@ -60,7 +60,7 @@ export interface IAppointmentsRepository {
   delete(id: number): Promise<boolean>;
   linkServices(appointmentId: number, serviceIds: number[]): Promise<void>;
   unlinkServices(appointmentId: number): Promise<void>;
-  getStatsToday(barberId: number): Promise<IDashboardStats>;
+  getStatsToday(barberId: number, date?: string): Promise<IDashboardStats>;
   findFrequentClients(barberId?: number): Promise<any[]>;
   listByClientPhone(clientPhone: string): Promise<IClientAppointment[]>;
   findAvailableSlots(barberId: number, date: string, duracaoMinutos: number): Promise<string[]>;

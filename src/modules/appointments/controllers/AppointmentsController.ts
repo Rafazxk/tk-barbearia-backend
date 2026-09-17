@@ -5,6 +5,7 @@ import { type IAppointmentsFilters } from "../repositories/IAppointmentsReposito
 
 const SummaryQueryParams = z.object({
   barberId: z.coerce.number({ message: "barberId precisa ser um número válido" }),
+  date: z.string().optional(),
 });
 
 const ListAppointmentsQueryParams = z.object({
@@ -22,7 +23,7 @@ const CreateAppointmentBody = z.object({
   barbeiroId: z.number(),
   servicoIds: z.array(z.number()).optional(),
   duracao: z.coerce.number().min(5),
-  preco: z.coerce.number().optional(), // 👈 ADICIONADO AQUI
+  preco: z.coerce.number().optional(),
 });
 
 const CreateClientBookingBody = z.object({
@@ -89,23 +90,29 @@ export class AppointmentController {
   }
 
   summary = async (req: Request, res: Response): Promise<Response> => {
-    const query = SummaryQueryParams.safeParse(req.query);
-    if (!query.success) {
-      return res.status(400).json({ error: query.error.issues[0]!.message });
+  const query = SummaryQueryParams.safeParse(req.query);
+  if (!query.success) {
+    return res.status(400).json({ error: query.error.issues[0]!.message });
+  }
+
+  try {
+    let targetBarberId = query.data.barberId;
+    if (req.user?.role !== "admin" && req.user?.id) {
+      targetBarberId = req.user.id;
     }
 
-    try {
-      let targetBarberId = query.data.barberId;
-      if (req.user?.role !== "admin" && req.user?.id) {
-        targetBarberId = req.user.id;
-      }
-      const result = await this.appointmentsService.getDashboardSummary(targetBarberId);
-      return res.json(result);
-    } catch (err) {
-      console.error("Erro no summary controller:", err);
-      return res.status(500).json({ error: "Internal server error" });
-    }
-  };
+    // Repassa a data para o Service (targetBarberId, query.data.date)
+    const result = await this.appointmentsService.getDashboardSummary(
+      targetBarberId,
+      query.data.date
+    );
+    
+    return res.json(result);
+  } catch (err) {
+    console.error("Erro no summary controller:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
 
   list = async (req: Request, res: Response): Promise<Response> => {
     const query = ListAppointmentsQueryParams.safeParse(req.query);
