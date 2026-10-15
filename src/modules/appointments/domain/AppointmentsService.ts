@@ -1,5 +1,13 @@
-import { type IAppointmentsRepository, type IAppointmentsFilters, type IBookedSlot } from "../repositories/IAppointmentsRepository.js";
-import { type IBusinessHoursRepository, type IBusinessHoursInput } from "../repositories/IBusinessHoursRepository.js";
+
+import {
+  type IAppointmentsRepository,
+  type IAppointmentsFilters,
+  type IBookedSlot,
+} from "../repositories/IAppointmentsRepository.js";
+import {
+  type IBusinessHoursRepository,
+  type IBusinessHoursInput,
+} from "../repositories/IBusinessHoursRepository.js";
 import { SocketService } from "../../../shared/SocketService.js";
 import { ScheduleBlocksRepository } from "../repositories/ScheduleBlocksRepository.js";
 import { WhatsappService } from "../../whatsapp/domain/WhatsappService.js";
@@ -15,7 +23,7 @@ interface AppointmentBase {
   dataHora: Date;
   barbeiroId: number;
   duracaoMinutos: number;
-  precoTotal?: number | string | null; // 👈 1. ADICIONADO AQUI
+  precoTotal?: number | string | null;
   status: string;
 }
 
@@ -25,7 +33,7 @@ export interface UpdateAppointmentDTO {
   dataHora?: string | undefined;
   barbeiroId?: number | undefined;
   duracao?: number | undefined;
-  preco?: number | undefined; // 👈 2. ADICIONADO AQUI
+  preco?: number | undefined;
   servicoIds?: number[] | undefined;
 }
 
@@ -53,32 +61,54 @@ export class AppointmentsService {
     this.pushService = pushService;
   }
 
+  formatAppointmentDateTime(dataHora: string): string {
+  const [data, hora = ""] = dataHora.split("T");
+
+  if (!data || !hora) {
+    return "Data não disponível";
+  }
+
+  const partesData = data.split("-");
+
+  if (partesData.length !== 3) {
+    return "Data não disponível";
+  }
+
+  const [ano, mes, dia] = partesData;
+
+  return `${dia}/${mes}/${ano} às ${hora.slice(0, 5)}`;
+}
+
   async getFrequentClients(barberId?: number) {
-    const frequentClients = await this.appointmentsRepository.findFrequentClients(barberId);
+    const frequentClients =
+      await this.appointmentsRepository.findFrequentClients(barberId);
+
     return frequentClients;
   }
 
   private async enrich(baseAppointments: AppointmentBase[]) {
     return await Promise.all(
       baseAppointments.map(async (app) => {
-        const services = await this.appointmentsRepository.findServicesByAppointmentId(app.id);
+        const services =
+          await this.appointmentsRepository.findServicesByAppointmentId(
+            app.id
+          );
 
-        // 👈 3. PRIORIZA O PREÇO GRAVADO NO AGENDAMENTO (app.precoTotal). SE NÃO HOUVER, SOMA OS SERVIÇOS
-        const totalPreco = app.precoTotal !== null && app.precoTotal !== undefined
-          ? Number(app.precoTotal)
-          : services.reduce((sum, s) => sum + Number(s.preco), 0);
+        const totalPreco =
+          app.precoTotal !== null && app.precoTotal !== undefined
+            ? Number(app.precoTotal)
+            : services.reduce((sum, s) => sum + Number(s.preco), 0);
 
-        // Prioriza a duração salva no agendamento (app.duracaoMinutos). Se não houver, soma os serviços.
-        const totalDuracao = app.duracaoMinutos ?? services.reduce((sum, s) => sum + s.duracaoMinutos, 0);
+        const totalDuracao =
+          app.duracaoMinutos ??
+          services.reduce((sum, s) => sum + s.duracaoMinutos, 0);
 
         return {
           id: app.id,
           clienteNome: app.clienteNome,
           clienteTelefone: app.clienteTelefone,
 
-          dataHora: DateTime
-            .fromDate(app.dataHora)
-            .toLocalISOString(),
+          dataHora: DateTime.fromDate(app.dataHora).toLocalISOString(),
 
           barbeiroId: app.barbeiroId,
           servicos: services,
@@ -94,16 +124,19 @@ export class AppointmentsService {
   }
 
   async getDashboardSummary(barberId: number, date?: string) {
-  const stats = await this.appointmentsRepository.getStatsToday(barberId, date);
+    const stats = await this.appointmentsRepository.getStatsToday(
+      barberId,
+      date
+    );
 
-  return {
-    appointmentsToday: stats.appointmentsToday,
-    pendingCount: 0,
-    revenueToday: stats.revenueToday,
-    appointmentsThisWeek: stats.appointmentsThisWeek,
-    topService: "Corte degradê"
-  };
-}
+    return {
+      appointmentsToday: stats.appointmentsToday,
+      pendingCount: 0,
+      revenueToday: stats.revenueToday,
+      appointmentsThisWeek: stats.appointmentsThisWeek,
+      topService: "Corte degradê",
+    };
+  }
 
   async list(filters?: IAppointmentsFilters) {
     const base = await this.appointmentsRepository.findAll(filters);
@@ -112,8 +145,13 @@ export class AppointmentsService {
 
   async getById(id: number) {
     const appointment = await this.appointmentsRepository.findById(id);
-    if (!appointment) return null;
+
+    if (!appointment) {
+      return null;
+    }
+
     const [enriched] = await this.enrich([appointment]);
+
     return enriched;
   }
 
@@ -127,26 +165,25 @@ export class AppointmentsService {
     dataHora: string;
     barbeiroId: number;
     duracao: number;
-    preco?: number | undefined; 
+    preco?: number | undefined;
     servicoIds?: number[] | undefined;
   }) {
-
     if (!data.dataHora) {
       throw new Error("A data e hora do agendamento são obrigatórias.");
     }
 
     const dataAgendamento = DateTime.fromLocalString(data.dataHora);
 
-    const existente = await this.appointmentsRepository.findByBarberAndDateTime(
-      data.barbeiroId,
-      dataAgendamento.toDate()
-    );
+    const existente =
+      await this.appointmentsRepository.findByBarberAndDateTime(
+        data.barbeiroId,
+        dataAgendamento.toDate()
+      );
 
     if (existente) {
       throw new Error("Este horário já foi agendado.");
     }
 
-    // 👈 5. REPASSA O PREÇO PARA O REPOSITÓRIO GRAVAR
     const appointment = await this.appointmentsRepository.create({
       clienteNome: data.clienteNome,
       clienteTelefone: data.clienteTelefone ?? "",
@@ -157,24 +194,41 @@ export class AppointmentsService {
     });
 
     if (data.servicoIds?.length) {
-      await this.appointmentsRepository.linkServices(appointment.id, data.servicoIds);
+      await this.appointmentsRepository.linkServices(
+        appointment.id,
+        data.servicoIds
+      );
     }
 
     const [result] = await this.enrich([appointment]);
-    if (!result) throw new Error("Erro ao enriquecer o agendamento.");
 
-    const barber = await this.barbersRepository.findById(result.barbeiroId);
-    if (!barber) throw new Error("Barbeiro não encontrado.");
+    if (!result) {
+      throw new Error("Erro ao enriquecer o agendamento.");
+    }
 
-    SocketService.sendNotificationToBarber(result.barbeiroId, "Novo Agendamento", {
-      id: result.id,
-      clienteNome: result.clienteNome,
-      dataHora: result.dataHora,
-      totalPreco: result.totalPreco,
-      totalDuracao: result.totalDuracao,
-      servicos: result.servicos.map((s: any) => s.nome)
-    });
+    const barber = await this.barbersRepository.findById(
+      result.barbeiroId
+    );
 
+    if (!barber) {
+      throw new Error("Barbeiro não encontrado.");
+    }
+
+    // Notificação em tempo real via Socket
+    SocketService.sendNotificationToBarber(
+      result.barbeiroId,
+      "Novo Agendamento",
+      {
+        id: result.id,
+        clienteNome: result.clienteNome,
+        dataHora: result.dataHora,
+        totalPreco: result.totalPreco,
+        totalDuracao: result.totalDuracao,
+        servicos: result.servicos.map((s: any) => s.nome),
+      }
+    );
+
+    // Notificação via WhatsApp para o cliente
     if (result.clienteTelefone) {
       try {
         await this.whatsappService.notifyClientAppointmentCreated({
@@ -183,16 +237,22 @@ export class AppointmentsService {
           dataHora: result.dataHora,
           barbeiroNome: barber.nome,
           servicos: result.servicos.map((s: any) => s.nome),
-          totalPreco: result.totalPreco
+          totalPreco: result.totalPreco,
         });
       } catch (error) {
-        console.error("Erro ao enviar WhatsApp para o cliente:", error);
+        console.error(
+          "Erro ao enviar WhatsApp para o cliente:",
+          error
+        );
       }
     }
 
-    const dataFormatada = DateTime.fromDate(appointment.dataHora).formatTime();
-
+    // Push notification: data e hora
     try {
+      const dataFormatada = this.formatAppointmentDateTime(
+        result.dataHora
+      );
+
       await this.pushService.sendToBarber(
         result.barbeiroId,
         "Novo Agendamento! ✂️",
@@ -233,12 +293,14 @@ export class AppointmentsService {
       updateData.duracaoMinutos = body.duracao;
     }
 
-    // 👈 6. GRAVA O PREÇO ATUALIZADO
     if (body.preco !== undefined) {
       updateData.precoTotal = body.preco;
     }
 
-    const updated = await this.appointmentsRepository.update(id, updateData);
+    const updated = await this.appointmentsRepository.update(
+      id,
+      updateData
+    );
 
     if (!updated) {
       return null;
@@ -261,7 +323,7 @@ export class AppointmentsService {
       throw new Error("Erro ao enriquecer o agendamento.");
     }
 
-    // Socket (tempo real)
+    // Notificação em tempo real via Socket
     SocketService.sendNotificationToBarber(
       result.barbeiroId,
       "Agendamento Atualizado",
@@ -275,11 +337,11 @@ export class AppointmentsService {
       }
     );
 
-    // Push Notification
+    // Push notification: data e hora
     try {
-      const dataFormatada = DateTime
-        .fromLocalString(result.dataHora)
-        .formatTime();
+      const dataFormatada = this.formatAppointmentDateTime(
+        result.dataHora
+      );
 
       await this.pushService.sendToBarber(
         result.barbeiroId,
@@ -302,6 +364,7 @@ export class AppointmentsService {
 
     await this.appointmentsRepository.delete(id);
 
+    // Notificação em tempo real via Socket
     SocketService.sendNotificationToBarber(
       appointment.barbeiroId,
       "Agendamento Excluído",
@@ -312,11 +375,20 @@ export class AppointmentsService {
       }
     );
 
-    await this.pushService.sendToBarber(
-      appointment.barbeiroId,
-      "Agendamento cancelado ❌",
-      `${appointment.clienteNome} cancelou o agendamento.`
-    );
+    // Push notification: data e hora
+    try {
+      const dataFormatada = this.formatAppointmentDateTime(
+        appointment.dataHora
+      );
+
+      await this.pushService.sendToBarber(
+        appointment.barbeiroId,
+        "Agendamento cancelado ❌",
+        `${appointment.clienteNome} cancelou o agendamento de ${dataFormatada}.`
+      );
+    } catch (err) {
+      console.error("Falha ao enviar push de cancelamento:", err);
+    }
 
     return true;
   }
@@ -336,7 +408,8 @@ export class AppointmentsService {
       await this.businessHoursRepository.getSchedule(numericBarberId);
 
     const configDia = scheduleConfigs.find(
-      (config: IBusinessHoursInput) => config.diaSemana === diaSemana
+      (config: IBusinessHoursInput) =>
+        config.diaSemana === diaSemana
     );
 
     if (!configDia || !configDia.trabalha) {
@@ -356,9 +429,6 @@ export class AppointmentsService {
 
     let minutosAbertura = abertura.toMinutes();
     let minutosFechamento = fechamento.toMinutes();
-
-    const menorDuracaoServico =
-      await this.appointmentsRepository.findMinimumServiceDuration();
 
     const intervalo = configDia.intervaloMinutos;
 
@@ -404,13 +474,14 @@ export class AppointmentsService {
       this.scheduleBlocksRepository.findBlocksByDate(
         numericBarberId,
         date
-      )
+      ),
     ]);
 
     const bloqueios = rawBloqueios.filter((b) => {
       if (b.barbeiroId === null || b.barbeiroId === undefined) {
         return true;
       }
+
       return Number(b.barbeiroId) === numericBarberId;
     });
 
@@ -430,14 +501,16 @@ export class AppointmentsService {
 
       const ocupado = horariosOcupados.some((agendamento) => {
         const inicioAgendamento = new Time(agendamento.inicio);
-        const inicioAgendamentoMinutos = inicioAgendamento.toMinutes();
+        const inicioAgendamentoMinutos =
+          inicioAgendamento.toMinutes();
 
         if (tipo === "barbeiro") {
           return inicioServico === inicioAgendamentoMinutos;
         }
 
         const fimServico = inicioServico + duracaoMinutos;
-        const fimAgendamentoMinutos = inicioAgendamentoMinutos + agendamento.duracao;
+        const fimAgendamentoMinutos =
+          inicioAgendamentoMinutos + agendamento.duracao;
 
         return (
           inicioServico < fimAgendamentoMinutos &&
@@ -445,24 +518,29 @@ export class AppointmentsService {
         );
       });
 
-      const bloqueado = tipo === "cliente" && bloqueios.some((b) => {
-        if (!b.horaInicio || !b.horaFim) {
-          return false;
-        }
+      const bloqueado =
+        tipo === "cliente" &&
+        bloqueios.some((b) => {
+          if (!b.horaInicio || !b.horaFim) {
+            return false;
+          }
 
-        const inicioBloqueio = new Time(b.horaInicio);
-        const fimBloqueio = new Time(b.horaFim);
+          const inicioBloqueio = new Time(b.horaInicio);
+          const fimBloqueio = new Time(b.horaFim);
 
-        const inicioBloqueioMinutos = inicioBloqueio.toMinutes();
-        const fimBloqueioMinutos = fimBloqueio.toMinutes();
+          const inicioBloqueioMinutos =
+            inicioBloqueio.toMinutes();
 
-        const fimServico = inicioServico + duracaoMinutos;
+          const fimBloqueioMinutos =
+            fimBloqueio.toMinutes();
 
-        return (
-          inicioServico < fimBloqueioMinutos &&
-          fimServico > inicioBloqueioMinutos
-        );
-      });
+          const fimServico = inicioServico + duracaoMinutos;
+
+          return (
+            inicioServico < fimBloqueioMinutos &&
+            fimServico > inicioBloqueioMinutos
+          );
+        });
 
       return !ocupado && !bloqueado;
     });
@@ -489,45 +567,61 @@ export class AppointmentsService {
     return "concluido";
   }
 
-  async getRecebimentos({ startDate, endDate, barberId }: { startDate: string; endDate: string; barberId?: number }) {
-  const rawRecebimentos = await this.appointmentsRepository.findRecebimentosByPeriod(
+  async getRecebimentos({
     startDate,
     endDate,
-    barberId
-  );
+    barberId,
+  }: {
+    startDate: string;
+    endDate: string;
+    barberId?: number;
+  }) {
+    const rawRecebimentos =
+      await this.appointmentsRepository.findRecebimentosByPeriod(
+        startDate,
+        endDate,
+        barberId
+      );
 
-  let totalPeriodo = 0;
+    let totalPeriodo = 0;
 
-  const items = await Promise.all(
-    rawRecebimentos.map(async (item) => {
-      // 1. Busca os serviços reais para montar o nome (ex: Corte degradê + Barba)
-      const services = await this.appointmentsRepository.findServicesByAppointmentId(item.id);
-      
-      const servicoNome = services.length > 0 
-        ? services.map((s) => s.nome).join(" + ") 
-        : "Serviço Realizado";
+    const items = await Promise.all(
+      rawRecebimentos.map(async (item) => {
+        const services =
+          await this.appointmentsRepository.findServicesByAppointmentId(
+            item.id
+          );
 
-      // 2. Se tiver precoTotal gravado, usa ele. Se não, usa a soma dos serviços.
-      const valorOriginalServicos = services.reduce((acc, s) => acc + Number(s.preco), 0);
-      const valor = item.valorTotal !== null && item.valorTotal !== undefined
-        ? Number(item.valorTotal)
-        : valorOriginalServicos;
+        const servicoNome =
+          services.length > 0
+            ? services.map((s) => s.nome).join(" + ")
+            : "Serviço Realizado";
 
-      totalPeriodo += valor;
+        const valorOriginalServicos = services.reduce(
+          (acc, s) => acc + Number(s.preco),
+          0
+        );
 
-      return {
-        id: item.id,
-        data: item.dataHora,
-        cliente: item.cliente,
-        servico: servicoNome,
-        valor: valor,
-      };
-    })
-  );
+        const valor =
+          item.valorTotal !== null && item.valorTotal !== undefined
+            ? Number(item.valorTotal)
+            : valorOriginalServicos;
 
-  return {
-    items,
-    totalPeriodo,
-  };
-}
+        totalPeriodo += valor;
+
+        return {
+          id: item.id,
+          data: item.dataHora,
+          cliente: item.cliente,
+          servico: servicoNome,
+          valor,
+        };
+      })
+    );
+
+    return {
+      items,
+      totalPeriodo,
+    };
+  }
 }
