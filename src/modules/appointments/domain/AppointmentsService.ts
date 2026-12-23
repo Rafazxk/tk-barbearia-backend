@@ -1,4 +1,3 @@
-
 import {
   type IAppointmentsRepository,
   type IAppointmentsFilters,
@@ -402,7 +401,7 @@ export class AppointmentsService {
     const numericBarberId = Number(barberId);
 
     const dataParsed = DateTime.fromDateOnly(date);
-    const diaSemana = dataParsed.toDate().getDay();
+    const diaSemana = dataParsed.dayOfWeek();
 
     const scheduleConfigs =
       await this.businessHoursRepository.getSchedule(numericBarberId);

@@ -244,13 +244,14 @@ export class AppointmentsRepository implements IAppointmentsRepository {
     const endToday = now.endOfDay().toDate();
 
     // 2. Calcula a Segunda-feira da semana referente à data selecionada
-    const currentDate = now.toDate();
-    const dayOfWeek = currentDate.getDay(); // 0 = Domingo, 1 = Segunda...
+    const dayOfWeek = now.dayOfWeek(); // 0 = Domingo, 1 = Segunda...
     const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
 
-    const startOfWeek = new Date(currentDate);
-    startOfWeek.setDate(currentDate.getDate() + distanceToMonday);
-    startOfWeek.setHours(0, 0, 0, 0);
+    // Recife não tem horário de verão, então 1 dia = 1440 min.
+    const startOfWeek = now
+      .startOfDay()
+      .addMinutes(distanceToMonday * 1440)
+      .toDate();
 
     // 3. Contagem de Agendamentos no Dia
     const [todayCount] = await db

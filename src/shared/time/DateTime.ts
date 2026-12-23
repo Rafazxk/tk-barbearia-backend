@@ -3,9 +3,14 @@ export class DateTime {
     private readonly date: Date
   ) {}
 
-  static fromISO(value: string) {
-    return new DateTime(new Date(value));
+ static fromISO(value: string) {
+  // Data sem hora ("2026-12-04") deve valer o dia de Recife, não o dia em UTC.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return DateTime.fromDateOnly(value);
   }
+
+  return new DateTime(new Date(value));
+}
 
   static now() {
     return new DateTime(new Date());
@@ -84,20 +89,36 @@ static fromLocalString(value: string): DateTime {
     );
   }
 
-  startOfDay() {
-    const date = new Date(this.date);
-
-    date.setHours(0, 0, 0, 0);
-
-    return new DateTime(date);
+  // Data (yyyy-MM-dd) deste instante no fuso do negócio (Recife).
+  // Não depende do fuso configurado no servidor.
+  toLocalDateString(): string {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Recife",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(this.date);
   }
 
+  // Dia da semana (0 = domingo ... 6 = sábado) no fuso do negócio.
+  dayOfWeek(): number {
+    const [year, month, day] = this.toLocalDateString().split("-").map(Number);
+
+    return new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
+  }
+
+  // 00:00:00.000 do dia de Recife. Recife não tem horário de verão (-03:00 fixo).
+  startOfDay() {
+    return new DateTime(
+      new Date(`${this.toLocalDateString()}T00:00:00.000-03:00`)
+    );
+  }
+
+  // 23:59:59.999 do dia de Recife.
   endOfDay() {
-    const date = new Date(this.date);
-
-    date.setHours(23, 59, 59, 999);
-
-    return new DateTime(date);
+    return new DateTime(
+      new Date(`${this.toLocalDateString()}T23:59:59.999-03:00`)
+    );
   }
 
   toISOString() {
@@ -146,8 +167,11 @@ static fromDateOnly(value: string) {
     throw new Error(`Data inválida: ${value}`);
   }
 
+  // Meio-dia em Recife: fica no mesmo dia em qualquer fuso do servidor.
   return new DateTime(
-    new Date(year, month - 1, day)
+    new Date(
+      `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T12:00:00.000-03:00`
+    )
   );
 }
 }

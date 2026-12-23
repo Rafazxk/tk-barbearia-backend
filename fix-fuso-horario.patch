@@ -1,0 +1,110 @@
+diff -u -r orig/tk-barbearia-backend/src/modules/appointments/domain/AppointmentsService.ts be/tk-barbearia-backend/src/modules/appointments/domain/AppointmentsService.ts
+--- orig/tk-barbearia-backend/src/modules/appointments/domain/AppointmentsService.ts	2026-10-15 11:28:00.000000000 +0000
++++ be/tk-barbearia-backend/src/modules/appointments/domain/AppointmentsService.ts	2026-12-23 11:14:07.960355712 +0000
+@@ -402,7 +402,7 @@
+     const numericBarberId = Number(barberId);
+ 
+     const dataParsed = DateTime.fromDateOnly(date);
+-    const diaSemana = dataParsed.toDate().getDay();
++    const diaSemana = dataParsed.dayOfWeek();
+ 
+     const scheduleConfigs =
+       await this.businessHoursRepository.getSchedule(numericBarberId);
+diff -u -r orig/tk-barbearia-backend/src/modules/appointments/repositories/AppointmentsRepository.ts be/tk-barbearia-backend/src/modules/appointments/repositories/AppointmentsRepository.ts
+--- orig/tk-barbearia-backend/src/modules/appointments/repositories/AppointmentsRepository.ts	2026-09-17 19:11:14.000000000 +0000
++++ be/tk-barbearia-backend/src/modules/appointments/repositories/AppointmentsRepository.ts	2026-12-23 11:14:07.960651483 +0000
+@@ -244,13 +244,14 @@
+     const endToday = now.endOfDay().toDate();
+ 
+     // 2. Calcula a Segunda-feira da semana referente à data selecionada
+-    const currentDate = now.toDate();
+-    const dayOfWeek = currentDate.getDay(); // 0 = Domingo, 1 = Segunda...
++    const dayOfWeek = now.dayOfWeek(); // 0 = Domingo, 1 = Segunda...
+     const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+ 
+-    const startOfWeek = new Date(currentDate);
+-    startOfWeek.setDate(currentDate.getDate() + distanceToMonday);
+-    startOfWeek.setHours(0, 0, 0, 0);
++    // Recife não tem horário de verão, então 1 dia = 1440 min.
++    const startOfWeek = now
++      .startOfDay()
++      .addMinutes(distanceToMonday * 1440)
++      .toDate();
+ 
+     // 3. Contagem de Agendamentos no Dia
+     const [todayCount] = await db
+diff -u -r orig/tk-barbearia-backend/src/shared/time/DateTime.ts be/tk-barbearia-backend/src/shared/time/DateTime.ts
+--- orig/tk-barbearia-backend/src/shared/time/DateTime.ts	2026-07-26 00:51:36.000000000 +0000
++++ be/tk-barbearia-backend/src/shared/time/DateTime.ts	2026-12-23 11:14:07.960012557 +0000
+@@ -4,6 +4,11 @@
+   ) {}
+ 
+   static fromISO(value: string) {
++    // Data sem hora ("2026-12-04") deve valer o dia de Recife, não o dia em UTC.
++    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
++      return DateTime.fromDateOnly(value);
++    }
++
+     return new DateTime(new Date(value));
+   }
+ 
+@@ -84,20 +89,36 @@
+     );
+   }
+ 
+-  startOfDay() {
+-    const date = new Date(this.date);
++  // Data (yyyy-MM-dd) deste instante no fuso do negócio (Recife).
++  // Não depende do fuso configurado no servidor.
++  toLocalDateString(): string {
++    return new Intl.DateTimeFormat("en-CA", {
++      timeZone: "America/Recife",
++      year: "numeric",
++      month: "2-digit",
++      day: "2-digit",
++    }).format(this.date);
++  }
+ 
+-    date.setHours(0, 0, 0, 0);
++  // Dia da semana (0 = domingo ... 6 = sábado) no fuso do negócio.
++  dayOfWeek(): number {
++    const [year, month, day] = this.toLocalDateString().split("-").map(Number);
+ 
+-    return new DateTime(date);
++    return new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
+   }
+ 
+-  endOfDay() {
+-    const date = new Date(this.date);
+-
+-    date.setHours(23, 59, 59, 999);
++  // 00:00:00.000 do dia de Recife. Recife não tem horário de verão (-03:00 fixo).
++  startOfDay() {
++    return new DateTime(
++      new Date(`${this.toLocalDateString()}T00:00:00.000-03:00`)
++    );
++  }
+ 
+-    return new DateTime(date);
++  // 23:59:59.999 do dia de Recife.
++  endOfDay() {
++    return new DateTime(
++      new Date(`${this.toLocalDateString()}T23:59:59.999-03:00`)
++    );
+   }
+ 
+   toISOString() {
+@@ -146,8 +167,11 @@
+     throw new Error(`Data inválida: ${value}`);
+   }
+ 
++  // Meio-dia em Recife: fica no mesmo dia em qualquer fuso do servidor.
+   return new DateTime(
+-    new Date(year, month - 1, day)
++    new Date(
++      `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T12:00:00.000-03:00`
++    )
+   );
+ }
+ }
+\ No newline at end of file
